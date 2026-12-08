@@ -76,6 +76,7 @@ class Coupon extends Model
             'value' => $this->value,
             'minimum_amount' => $this->minimum_amount,
             'maximum_discount' => $this->maximum_discount,
+            'usage_limit' => $this->usage_limit ? (int) $this->usage_limit : null,
             'start_date' => $this->start_date ? $this->start_date->format('Y-m-d') : null,
             'end_date' => $this->end_date ? $this->end_date->format('Y-m-d') : null,
             'applicability' => $this->getApplicabilityDetails(),
@@ -144,7 +145,54 @@ class Coupon extends Model
         ];
     }
 
-    public function isCurrentlyValid(): bool
+    /**
+     * Count how many valid orders a specific user has placed with this coupon.
+     */
+    public function getUserUsedCount(?int $userId): int
+    {
+        if (!$userId || empty($this->code)) {
+            return 0;
+        }
+
+        return Order::where('user_id', $userId)
+            ->whereRaw('UPPER(coupon_code) = ?', [strtoupper((string) $this->code)])
+            ->whereNotIn('order_status', ['cancelled', 'rejected'])
+            ->where(function ($q) {
+                $q->whereNull('notes')
+                    ->orWhere('notes', 'not like', 'awaiting_payment:%');
+            })
+            ->count();
+    }
+
+    /**
+     * Check whether a specific user has reached this coupon's per-user usage limit.
+     */
+    public function hasReachedUserLimit(?int $userId): bool
+    {
+        if (empty($this->usage_limit) || (int) $this->usage_limit <= 0 || !$userId) {
+            return false;
+        }
+
+        return $this->getUserUsedCount($userId) >= (int) $this->usage_limit;
+    }
+
+    /**
+     * Remaining coupon uses for a specific user (null if unlimited).
+     */
+    public function getRemainingUsesForUser(?int $userId): ?int
+    {
+        if (empty($this->usage_limit) || (int) $this->usage_limit <= 0) {
+            return null;
+        }
+
+        if (!$userId) {
+            return (int) $this->usage_limit;
+        }
+
+        return max(0, (int) $this->usage_limit - $this->getUserUsedCount($userId));
+    }
+
+    public function isCurrentlyValid(?int $userId = null): bool
     {
         if ((int) $this->status !== 1) {
             return false;
@@ -160,7 +208,7 @@ class Coupon extends Model
             return false;
         }
 
-        if (!empty($this->usage_limit) && (int) $this->used_count >= (int) $this->usage_limit) {
+        if ($this->hasReachedUserLimit($userId)) {
             return false;
         }
 
@@ -208,13 +256,15 @@ class Coupon extends Model
      *
      * @return array{eligible_subtotal: float, discount: float, message: string|null}
      */
-    public function calculateDiscountForItems(Collection $cartItems, float $cartSubtotal): array
+    public function calculateDiscountForItems(Collection $cartItems, float $cartSubtotal, ?int $userId = null): array
     {
-        if (!$this->isCurrentlyValid()) {
+        if (!$this->isCurrentlyValid($userId)) {
             return [
                 'eligible_subtotal' => 0,
                 'discount' => 0,
-                'message' => 'This coupon is not valid.',
+                'message' => $this->hasReachedUserLimit($userId)
+                    ? "You have already used this coupon {$this->usage_limit} times."
+                    : 'This coupon is not valid.',
             ];
         }
 

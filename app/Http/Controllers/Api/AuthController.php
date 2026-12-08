@@ -28,11 +28,18 @@ class AuthController extends Controller
 {
     /*
     |--------------------------------------------------------------------------
-    | Register API (Email, Name, Phone & Password)
+    | Register API (Name, Email, Phone -> Sends OTP to Email, No Password)
     |--------------------------------------------------------------------------
     */
     public function register(Request $request)
     {
+        if (!$request->filled('number')) {
+            $fallbackNumber = $request->input('phone') ?: ($request->input('phone_number') ?: $request->input('mobile'));
+            if ($fallbackNumber !== null && $fallbackNumber !== '') {
+                $request->merge(['number' => $fallbackNumber]);
+            }
+        }
+
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
             'email' => [
@@ -42,13 +49,9 @@ class AuthController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->whereNull('deleted_at'),
             ],
-            'phone' => 'nullable|string|max:20',
-            'password' => 'required|string|min:6',
-            'password_confirmation' => 'nullable|string|same:password',
+            'number' => 'nullable|string|max:20',
         ], [
             'email.unique' => 'This email is already registered.',
-            'password.min' => 'Password must be at least 6 characters.',
-            'password_confirmation.same' => 'Password confirmation does not match.',
         ]);
 
         if ($validator->fails()) {
@@ -59,43 +62,33 @@ class AuthController extends Controller
             ], 422);
         }
 
+        $email = strtolower(trim((string) $request->email));
+
         // Clean up soft-deleted record with this email to avoid unique key conflicts
-        User::onlyTrashed()->where('email', $request->email)->forceDelete();
+        User::onlyTrashed()->where('email', $email)->forceDelete();
 
-        // Format phone number
-        $phone = $request->phone;
-        if ($phone) {
-            $digits = preg_replace('/\D+/', '', $phone);
-            if (str_starts_with($digits, '91') && strlen($digits) > 10) {
-                $digits = '91' . ltrim(substr($digits, 2), '0');
-            } else {
-                $digits = ltrim($digits, '0');
-            }
-            $phone = str_starts_with($digits, '91') ? '+' . $digits : '+91' . $digits;
-        }
-
-        // Generate 6-digit verification OTP
-        $otp = (string) rand(100000, 999999);
+        $phone = $this->formatIndianPhone($request->number);
+        $otp = (string) random_int(100000, 999999);
 
         $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'phone' => $phone ?: null,
-            'password' => Hash::make($request->password),
+            'name' => trim((string) $request->name),
+            'email' => $email,
+            'phone' => $phone,
+            'password' => Hash::make(Str::random(32)),
             'status' => 1,
             'role' => 'user',
-            'role_id' => 5, // Default User Role
+            'role_id' => 5,
             'auth_type' => 'email',
             'otp' => $otp,
             'otp_expires_at' => now()->addMinutes(10),
             'is_phone_verified' => 0,
         ]);
 
-        // Send OTP ONLY to user's email address
+        // Send OTP to user's email
         try {
-            Mail::to($user->email)->send(new UserOtpMail($user, $otp));
+            Mail::to($user->email)->send(new UserOtpMail($user, $otp, 'register'));
         } catch (\Throwable $e) {
-            Log::error('User verification OTP email failed: ' . $e->getMessage(), ['user_id' => $user->id]);
+            Log::error('User registration OTP email failed: ' . $e->getMessage(), ['user_id' => $user->id]);
         }
 
         // Send admin notification email
@@ -108,33 +101,29 @@ class AuthController extends Controller
             }
         }
 
-        if ($user && method_exists($user, 'recordLogin')) {
-            $user->recordLogin();
-        }
-
-        $token = $user->createToken('auth_token')->plainTextToken;
-
         return response()->json([
             'status' => true,
             'message' => 'Registration successful. A verification OTP has been sent to your email.',
-            'token' => $token,
-            'user' => $user->makeHidden(['otp', 'otp_expires_at', 'plain_password']),
+            'otp_required' => true,
+            'email' => $user->email,
+            'user' => $this->formatUserResponse($user),
         ], 201);
     }
 
     /*
     |--------------------------------------------------------------------------
-    | Login API (Email or Phone + Password)
+    | Login API (Passwordless Email -> Generates & Sends OTP to Email)
     |--------------------------------------------------------------------------
     */
     public function login(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'email' => 'required|string',
-            'password' => 'required|string',
+            'email' => 'required|email',
+            'otp' => 'nullable|digits:6',
         ], [
-            'email.required' => 'Email or phone number is required.',
-            'password.required' => 'Password is required.',
+            'email.required' => 'Email address is required.',
+            'email.email' => 'Please provide a valid email address.',
+            'otp.digits' => 'OTP must be 6 digits.',
         ]);
 
         if ($validator->fails()) {
@@ -145,29 +134,14 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $loginInput = trim($request->email);
+        $email = strtolower(trim((string) $request->email));
+        $user = User::where('email', $email)->first();
 
-        // Determine if login input is email or phone
-        if (filter_var($loginInput, FILTER_VALIDATE_EMAIL)) {
-            $user = User::where('email', $loginInput)->first();
-        } else {
-            // Strip non-digits to match phone
-            $digits = preg_replace('/\D+/', '', $loginInput);
-            $raw10 = substr($digits, -10);
-
-            $user = User::where(function ($query) use ($loginInput, $digits, $raw10) {
-                $query->where('phone', $loginInput)
-                    ->orWhere('phone', '+' . $digits)
-                    ->orWhere('phone', '+91' . $raw10)
-                    ->orWhere('phone', $raw10);
-            })->first();
-        }
-
-        if (!$user || !Hash::check($request->password, $user->password)) {
+        if (!$user) {
             return response()->json([
                 'status' => false,
-                'message' => 'Invalid email/phone or password',
-            ], 401);
+                'message' => 'No account found with this email address. Please register first.',
+            ], 404);
         }
 
         if ((int) $user->status !== 1) {
@@ -177,17 +151,34 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if ($user && method_exists($user, 'recordLogin')) {
-            $user->recordLogin();
+        // If OTP is submitted with login, verify it directly and complete login
+        if ($request->filled('otp')) {
+            return $this->completeOtpVerification($user, (string) $request->otp);
         }
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        // Otherwise generate and email a new 6-digit login OTP
+        $otp = (string) random_int(100000, 999999);
+
+        $user->update([
+            'otp' => $otp,
+            'otp_expires_at' => now()->addMinutes(10),
+        ]);
+
+        try {
+            Mail::to($user->email)->send(new UserOtpMail($user, $otp, 'login'));
+        } catch (\Throwable $e) {
+            Log::error('Login OTP email failed: ' . $e->getMessage(), ['user_id' => $user->id]);
+            return response()->json([
+                'status' => false,
+                'message' => 'Failed to send login OTP email. Please try again.',
+            ], 500);
+        }
 
         return response()->json([
             'status' => true,
-            'message' => 'Login successful',
-            'token' => $token,
-            'user' => $user->makeHidden(['otp', 'otp_expires_at', 'plain_password']),
+            'message' => 'Login OTP has been sent to your email.',
+            'otp_required' => true,
+            'email' => $user->email,
         ]);
     }
 
@@ -208,10 +199,11 @@ class AuthController extends Controller
         }
 
         // Attach helpful summary stats for frontend
-        $userData = $user->toArray();
-        $userData['orders_count'] = $user->orders()->count();
-        $userData['wishlist_count'] = $user->wishlistItems()->count();
-        $userData['cart_count'] = $user->cartItems()->sum('quantity');
+        $userData = $this->formatUserResponse($user, [
+            'orders_count' => $user->orders()->count(),
+            'wishlist_count' => $user->wishlistItems()->count(),
+            'cart_count' => $user->cartItems()->sum('quantity'),
+        ]);
 
         return response()->json([
             'status' => true,
@@ -242,6 +234,10 @@ class AuthController extends Controller
             'has_phone' => $request->exists('phone'),
         ]);
 
+        if (!$request->exists('number') && $request->exists('phone')) {
+            $request->merge(['number' => $request->input('phone')]);
+        }
+
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
             'email' => [
@@ -252,7 +248,7 @@ class AuthController extends Controller
                     ->ignore($user->id)
                     ->whereNull('deleted_at'),
             ],
-            'phone' => 'sometimes|nullable|string|max:20',
+            'number' => 'sometimes|nullable|string|max:20',
             'avatar' => 'sometimes|nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
 
@@ -268,9 +264,9 @@ class AuthController extends Controller
             $user->name = $request->input('name');
             $user->email = $request->input('email');
 
-            // Update phone only when the request includes the phone field
-            if ($request->exists('phone')) {
-                $user->phone = $request->input('phone');
+            // Update phone number when the request includes the number field
+            if ($request->exists('number')) {
+                $user->phone = $request->input('number');
             }
 
             // Upload avatar if provided
@@ -297,12 +293,7 @@ class AuthController extends Controller
             return response()->json([
                 'status' => true,
                 'message' => 'Profile updated successfully',
-                'user' => $user->makeHidden([
-                    'password',
-                    'otp',
-                    'otp_expires_at',
-                    'plain_password',
-                ]),
+                'user' => $this->formatUserResponse($user),
             ]);
         } catch (\Throwable $e) {
             \Log::error('Profile update failed', [
@@ -503,170 +494,6 @@ class AuthController extends Controller
         ]);
     }
 
-
-    /*
-    |--------------------------------------------------------------------------
-    | Send OTP (Phone Auth Flow - Deprecated)
-    |--------------------------------------------------------------------------
-    */
-    // public function auth(Request $request)
-    // {
-    //     $validator = Validator::make($request->all(), [
-    //         'phone' => 'required|numeric|digits:10',
-    //     ]);
-
-    //     if ($validator->fails()) {
-    //         return response()->json([
-    //             'status' => false,
-    //             'message' => $validator->errors()->first(),
-    //         ], 422);
-    //     }
-
-    //     $otp = rand(100000, 999999);
-
-    //     $user = User::where('phone', $request->phone)->first();
-
-    //     if ($user) {
-    //         $flow = 'login';
-
-    //         $user->update([
-    //             'otp' => $otp,
-    //             'otp_expires_at' => now()->addMinutes(5),
-    //             'auth_type' => $flow,
-    //         ]);
-    //     } else {
-    //         $flow = 'register';
-
-    //         $dummyEmail = 'user_' . uniqid() . '_' . time() . '@temp.com';
-
-    //         $user = User::create([
-    //             'name' => 'User_' . rand(1000, 9999),
-    //             'email' => $dummyEmail,
-    //             'phone' => $request->phone,
-    //             'plain_password' => null,
-    //             'password' => Hash::make(Str::random(16)),
-    //             'status' => 1,
-    //             'role' => 'user',
-    //             'role_id' => 5,
-    //             'otp' => $otp,
-    //             'otp_expires_at' => now()->addMinutes(5),
-    //             'is_phone_verified' => 0,
-    //             'auth_type' => $flow,
-    //         ]);
-    //     }
-
-    //     $message = "Dear User, Your verification OTP code is {$otp}.";
-    //     SmsAlertService::send($request->phone, $message);
-
-    //     return response()->json([
-    //         'status' => true,
-    //         'message' => 'OTP sent successfully',
-    //         'flow' => $flow,
-    //     ]);
-    // }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Verify OTP
-    |--------------------------------------------------------------------------
-    */
-    // public function verifyOtp(Request $request)
-    // {
-    //     $validator = Validator::make($request->all(), [
-    //         'phone' => 'required|numeric|digits_between:1,15',
-    //         'otp' => 'required|digits:6',
-    //     ]);
-
-    //     if ($validator->fails()) {
-    //         return response()->json([
-    //             'status' => false,
-    //             'message' => $validator->errors()->first(),
-    //         ], 422);
-    //     }
-
-    //     $user = User::where('phone', $request->phone)
-    //         ->where('otp', $request->otp)
-    //         ->first();
-
-    //     if (!$user) {
-    //         return response()->json([
-    //             'status' => false,
-    //             'message' => 'Invalid OTP',
-    //         ], 401);
-    //     }
-
-    //     if (!$user->otp_expires_at || now()->gt($user->otp_expires_at)) {
-    //         return response()->json([
-    //             'status' => false,
-    //             'message' => 'OTP expired',
-    //         ], 401);
-    //     }
-
-    //     $flow = $user->auth_type;
-
-    //     $user->update([
-    //         'otp' => null,
-    //         'otp_expires_at' => null,
-    //         'is_phone_verified' => 1,
-    //     ]);
-
-    //     $userData = $user->toArray();
-    //     $userData['auth_type'] = $flow;
-
-    //     $token = $user->createToken('auth_token')->plainTextToken;
-
-    //     return response()->json([
-    //         'status' => true,
-    //         'message' => $flow === 'login' ? 'Login successful' : 'Registration successful',
-    //         'flow' => $flow,
-    //         'user' => $userData,
-    //         'token' => $token,
-    //     ]);
-    // }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Resend OTP
-    |--------------------------------------------------------------------------
-    */
-    // public function resendOtp(Request $request)
-    // {
-    //     $validator = Validator::make($request->all(), [
-    //         'phone' => 'required|numeric|digits_between:1,15',
-    //     ]);
-
-    //     if ($validator->fails()) {
-    //         return response()->json([
-    //             'status' => false,
-    //             'message' => $validator->errors()->first(),
-    //         ], 422);
-    //     }
-
-    //     $user = User::where('phone', $request->phone)->first();
-
-    //     if (!$user) {
-    //         return response()->json([
-    //             'status' => false,
-    //             'message' => 'User not found',
-    //         ], 404);
-    //     }
-
-    //     $otp = rand(100000, 999999);
-
-    //     $user->update([
-    //         'otp' => $otp,
-    //         'otp_expires_at' => now()->addMinutes(5),
-    //     ]);
-
-    //     $message = "Dear User, Your verification OTP code is {$otp}.";
-    //     SmsAlertService::send($request->phone, $message);
-
-    //     return response()->json([
-    //         'status' => true,
-    //         'message' => 'OTP resent successfully',
-    //     ]);
-    // }
-
     /*
     |--------------------------------------------------------------------------
     | Logout API
@@ -679,12 +506,7 @@ class AuthController extends Controller
             $user = User::find($request->user_id);
         }
 
-        $sessionId = $request->header('session-id')
-            ?: $request->header('Session-Id')
-            ?: $request->header('session_id')
-            ?: $request->input('session_id')
-            ?: $request->input('sessionId')
-            ?: $request->input('session-id');
+        $sessionId = $this->getSessionId($request);
 
         // Empty user's Cart and BuyNow items upon logout
         if ($user) {
@@ -712,7 +534,7 @@ class AuthController extends Controller
 
     /*
     |--------------------------------------------------------------------------
-    | Verify OTP (Email Verification)
+    | Verify OTP (Register & Login Email Verification)
     |--------------------------------------------------------------------------
     */
     public function verifyOtp(Request $request)
@@ -734,11 +556,90 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $user = User::where('email', $request->email)
-            ->where('otp', $request->otp)
-            ->first();
+        $email = strtolower(trim((string) $request->email));
+        $user = User::where('email', $email)->first();
 
         if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No account found with this email address.',
+            ], 404);
+        }
+
+        if ((int) $user->status !== 1) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Your account is inactive. Please contact customer support.',
+            ], 403);
+        }
+
+        return $this->completeOtpVerification($user, (string) $request->otp);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Resend OTP (Sent ONLY to Email)
+    |--------------------------------------------------------------------------
+    */
+    public function resendOtp(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => 'required|email',
+            'purpose' => 'nullable|in:register,login',
+        ], [
+            'email.required' => 'Email address is required.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $email = strtolower(trim((string) $request->email));
+        $user = User::where('email', $email)->first();
+
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No account found with this email address.',
+            ], 404);
+        }
+
+        $otp = (string) random_int(100000, 999999);
+        $purpose = $request->input('purpose') ?: ($user->email_verified_at ? 'login' : 'register');
+
+        $user->update([
+            'otp' => $otp,
+            'otp_expires_at' => now()->addMinutes(10),
+        ]);
+
+        // Send OTP ONLY to user's email
+        try {
+            Mail::to($user->email)->send(new UserOtpMail($user, $otp, $purpose));
+        } catch (\Throwable $e) {
+            Log::error('Resend OTP email failed: ' . $e->getMessage(), ['user_id' => $user->id]);
+            return response()->json([
+                'status' => false,
+                'message' => 'Failed to send OTP email. Please try again.',
+            ], 500);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'OTP resent successfully to your email.',
+            'email' => $user->email,
+        ]);
+    }
+
+    /**
+     * Validate OTP, clear expiration, record login, and issue Sanctum access token.
+     */
+    private function completeOtpVerification(User $user, string $otp)
+    {
+        if ((string) $user->otp !== trim($otp)) {
             return response()->json([
                 'status' => false,
                 'message' => 'Invalid OTP code. Please check your email.',
@@ -755,10 +656,10 @@ class AuthController extends Controller
         $user->update([
             'otp' => null,
             'otp_expires_at' => null,
-            'email_verified_at' => now(),
+            'email_verified_at' => $user->email_verified_at ?? now(),
         ]);
 
-        if ($user && method_exists($user, 'recordLogin')) {
+        if (method_exists($user, 'recordLogin')) {
             $user->recordLogin();
         }
 
@@ -766,64 +667,50 @@ class AuthController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'Email verified successfully.',
+            'message' => 'OTP verified successfully. Login successful.',
             'token' => $token,
-            'user' => $user->fresh()->makeHidden(['otp', 'otp_expires_at', 'plain_password']),
+            'user' => $this->formatUserResponse($user->fresh()),
         ]);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Resend OTP (Sent ONLY to Email)
-    |--------------------------------------------------------------------------
-    */
-    public function resendOtp(Request $request)
+    /**
+     * Format user payload with standard number field.
+     */
+    private function formatUserResponse(User $user, array $extra = []): array
     {
-        $validator = Validator::make($request->all(), [
-            'email' => 'required|email',
-        ], [
-            'email.required' => 'Email address is required.',
-        ]);
+        $data = $user->makeHidden([
+            'password',
+            'otp',
+            'otp_expires_at',
+            'plain_password',
+        ])->toArray();
 
-        if ($validator->fails()) {
-            return response()->json([
-                'status' => false,
-                'message' => $validator->errors()->first(),
-                'errors' => $validator->errors(),
-            ], 422);
+        $data['number'] = $user->phone;
+
+        return array_merge($data, $extra);
+    }
+
+    /**
+     * Normalize Indian phone numbers to +91XXXXXXXXXX format.
+     */
+    private function formatIndianPhone(?string $phone): ?string
+    {
+        if (empty($phone)) {
+            return null;
         }
 
-        $user = User::where('email', $request->email)->first();
-
-        if (!$user) {
-            return response()->json([
-                'status' => false,
-                'message' => 'No account found with this email address.',
-            ], 404);
+        $digits = preg_replace('/\D+/', '', $phone);
+        if ($digits === '') {
+            return null;
         }
 
-        $otp = (string) rand(100000, 999999);
-
-        $user->update([
-            'otp' => $otp,
-            'otp_expires_at' => now()->addMinutes(10),
-        ]);
-
-        // Send OTP ONLY to user's email
-        try {
-            Mail::to($user->email)->send(new UserOtpMail($user, $otp));
-        } catch (\Throwable $e) {
-            Log::error('Resend OTP email failed: ' . $e->getMessage(), ['user_id' => $user->id]);
-            return response()->json([
-                'status' => false,
-                'message' => 'Failed to send OTP email. Please try again.',
-            ], 500);
+        if (str_starts_with($digits, '91') && strlen($digits) > 10) {
+            $digits = '91' . ltrim(substr($digits, 2), '0');
+        } else {
+            $digits = ltrim($digits, '0');
         }
 
-        return response()->json([
-            'status' => true,
-            'message' => 'OTP resent successfully to your email.',
-        ]);
+        return str_starts_with($digits, '91') ? '+' . $digits : '+91' . $digits;
     }
 
     /*

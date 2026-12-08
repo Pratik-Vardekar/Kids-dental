@@ -1,88 +1,63 @@
-<!DOCTYPE html>
-<html lang="en">
+@extends('emails.layouts.base')
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reset Your Password - Kids-e-Dental</title>
-</head>
+@section('title', 'Reset Your Password - Kids-e-Dental')
+@section('badge', 'PASSWORD RESET')
 
-<body style="margin:0;padding:0;background:#f5f7fa;font-family:Arial,Helvetica,sans-serif;color:#222;-webkit-font-smoothing:antialiased;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f7fa;padding:32px 12px;">
+@section('content')
+    <!-- Greeting -->
+    <div style="text-align:center;">
+        <h1 style="margin:0;font-size:28px;font-weight:800;color:#0F1E36;line-height:1.25;">
+            Hi, <span style="color:#1E9CE6;">{{ $user->name ?: 'Customer' }}</span>.
+        </h1>
+        <p style="margin:10px 0 0;font-size:15px;line-height:1.6;color:#334155;">
+            You recently requested to reset the password for your <strong>Kids-e-Dental</strong> account associated with
+            <a href="mailto:{{ $user->email }}" style="color:#1D72D8;text-decoration:none;font-weight:600;">{{ $user->email }}</a>.
+        </p>
+    </div>
+
+    <!-- Soft Divider -->
+    <div style="width:72%;height:2px;margin:20px auto 26px;background-color:#BCE0F9;background-image:linear-gradient(90deg,rgba(188,224,249,0) 0%,#6BBDF2 50%,rgba(188,224,249,0) 100%);"></div>
+
+    <!-- Reset Action Card -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+        style="background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px rgba(15,23,42,0.04);margin-bottom:22px;">
         <tr>
-            <td align="center">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-                    style="max-width:600px;background:#ffffff;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.06);border:1px solid #e5e7eb;">
+            <td style="background-color:#EAF3FC;padding:14px 20px;border-bottom:1px solid #DCEAF7;font-size:17px;font-weight:700;color:#0F1E36;">
+                Reset Your Password
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:24px 20px;text-align:center;">
+                <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#334155;">
+                    Click the button below to choose a new password:
+                </p>
+                <a href="{{ $resetUrl }}" target="_blank"
+                    style="display:inline-block;background-color:#1E9CE6;color:#FFFFFF;font-size:15px;font-weight:700;letter-spacing:0.3px;padding:13px 34px;border-radius:8px;text-decoration:none;">
+                    Reset Password
+                </a>
 
-                    <!-- Brand Header -->
-                    <tr>
-                        <td style="background:#fc0;padding:26px 28px;text-align:center;">
-                            <img src="{{ asset('backend/assets/images/KidseDental_Logo.png') }}" alt="Kids-e-Dental"
-                                style="height:48px;max-height:48px;display:inline-block;border:0;">
-                            <p style="margin:10px 0 0;font-size:14px;font-weight:600;color:#333;letter-spacing:0.5px;">
-                                Password Reset Request
-                            </p>
-                        </td>
-                    </tr>
-
-                    <!-- Body Content -->
-                    <tr>
-                        <td style="padding:36px 32px 28px;">
-                            <p style="margin:0 0 16px;font-size:16px;color:#111;">
-                                Hi <strong>{{ $user->name ?: 'Customer' }}</strong>,
-                            </p>
-
-                            <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#4b5563;">
-                                You recently requested to reset the password for your <strong>Kids-e-Dental</strong> account associated with <strong>{{ $user->email }}</strong>.
-                            </p>
-
-                            <p style="margin:0 0 28px;font-size:15px;line-height:1.6;color:#4b5563;">
-                                Please click the button below to choose a new password:
-                            </p>
-
-                            <!-- Reset Button -->
-                            <div style="text-align:center;margin:32px 0;">
-                                <a href="{{ $resetUrl }}" target="_blank"
-                                    style="display:inline-block;background:#fc0;color:#111827;font-size:16px;font-weight:bold;letter-spacing:0.5px;padding:14px 36px;border-radius:6px;text-decoration:none;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
-                                    Reset Password
-                                </a>
-                            </div>
-
-                            <!-- Alternate Link -->
-                            <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:16px;margin:28px 0 20px;">
-                                <p style="margin:0 0 8px;font-size:13px;color:#6b7280;line-height:1.5;">
-                                    If the button above doesn't work, copy and paste this link into your web browser:
-                                </p>
-                                <p style="margin:0;font-size:13px;line-height:1.5;word-break:break-all;">
-                                    <a href="{{ $resetUrl }}" target="_blank" style="color:#0284c7;text-decoration:underline;">
-                                        {{ $resetUrl }}
-                                    </a>
-                                </p>
-                            </div>
-
-                            <!-- Security Notice -->
-                            <div style="background:#fef3c7;border-left:4px solid #f59e0b;padding:12px 16px;margin:24px 0;border-radius:4px;">
-                                <p style="margin:0;font-size:13px;line-height:1.5;color:#92400e;">
-                                    <strong>Didn't request this?</strong> If you didn't ask to reset your password, you can safely ignore this email. Your current password will remain unchanged and your account is secure.
-                                </p>
-                            </div>
-
-                            <p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#9ca3af;border-top:1px solid #f3f4f6;padding-top:16px;">
-                                For security reasons, please do not forward or share this link with anyone.
-                            </p>
-                        </td>
-                    </tr>
-
-                    <!-- Footer -->
-                    <tr>
-                        <td style="background:#f9fafb;padding:20px 28px;text-align:center;font-size:12px;color:#9ca3af;border-top:1px solid #f3f4f6;">
-                            &copy; {{ date('Y') }} Kids-e-Dental. All rights reserved.
-                        </td>
-                    </tr>
-                </table>
+                <div style="background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:14px 16px;margin-top:24px;text-align:left;">
+                    <p style="margin:0 0 6px;font-size:12.5px;color:#64748B;line-height:1.5;">
+                        If the button above doesn't work, copy and paste this link into your web browser:
+                    </p>
+                    <p style="margin:0;font-size:12.5px;line-height:1.5;word-break:break-all;">
+                        <a href="{{ $resetUrl }}" target="_blank" style="color:#1D72D8;text-decoration:underline;">
+                            {{ $resetUrl }}
+                        </a>
+                    </p>
+                </div>
             </td>
         </tr>
     </table>
-</body>
 
-</html>
+    <!-- Security Notice -->
+    <div style="background-color:#FFF7EB;border:1px solid #FDE2B8;border-left:4px solid #F59E0B;border-radius:8px;padding:14px 16px;margin-bottom:16px;">
+        <p style="margin:0;font-size:13px;line-height:1.55;color:#92400E;">
+            <strong>Didn't request this?</strong> If you didn't ask to reset your password, you can safely ignore this email. Your current password will remain unchanged and your account is secure.
+        </p>
+    </div>
+
+    <p style="margin:0;font-size:12.5px;line-height:1.5;color:#64748B;text-align:center;">
+        For security reasons, please do not forward or share this link with anyone.
+    </p>
+@endsection

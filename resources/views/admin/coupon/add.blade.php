@@ -490,15 +490,16 @@ MOBILE
         <div class="form-group">
 
             <label class="form-label">
-                <span>Usage Limit</span>
+                <span>Usage Limit (Per User)</span>
 
                 <small>
-                    Optional
+                    Optional (max times per user)
                 </small>
             </label>
 
             <input type="number"
                    name="usage_limit"
+                   min="1"
                    class="form-control"
                    placeholder="Unlimited">
 

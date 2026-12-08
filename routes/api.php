@@ -27,8 +27,8 @@ Route::get('/location-details', [LocationController::class, 'getLocationDetails'
 Route::controller(AuthController::class)->group(function () {
     Route::post('/register', 'register');
     Route::post('/login', 'login');
-    Route::post('/forgot-password', 'forgotPassword');
-    Route::post('/reset-password', 'resetPassword');
+    // Route::post('/forgot-password', 'forgotPassword');
+    // Route::post('/reset-password', 'resetPassword');
 
     // Email OTP Verification Flow
     Route::post('/verify-otp', 'verifyOtp');
@@ -39,6 +39,10 @@ Route::controller(AuthController::class)->group(function () {
 });
 
 Route::post('/payment/webhook', [PaymentController::class, 'webhook']);
+Route::controller(PaymentController::class)->group(function () {
+    Route::post('/proceed-to-payment', 'proceedToPayment');
+    Route::post('/payment/verify', 'verifyPayment');
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -69,11 +73,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/my-reviews', 'myReviews');
         Route::post('/review-like', 'reviewLike');
         Route::post('/review-dislike', 'reviewDislike');
-    });
-
-    Route::controller(PaymentController::class)->group(function () {
-        Route::post('/payment/create-order', 'createOrder');
-        Route::post('/payment/verify', 'verifyPayment');
     });
 
     Route::controller(OrderController::class)->group(function () {
@@ -192,6 +191,6 @@ Route::controller(ProductController::class)->group(function () {
 
     // ========== CATEGORY ROUTES (MUST BE LAST - THEY CATCH ALL SINGLE SEGMENTS) ==========
     Route::get('/price-range/{category_slug}/{subcategory_slug?}', 'productPriceRange');
-    Route::get('/{category_slug}', 'categorywiseProduct')->where('category_slug', '^(?!(checkout|buy-now|remove-coupon|remove-coupon-from-cart|apply-coupon|apply-coupon-to-cart|available-coupons|add-to-cart|get-cart|update-cart|clear-cart|cart-count|all-addresses|add-address|update-address|delete-address|location-details|location_details|locationDetails|location|distributor-enquiry|become-distributor|distributor-enquiries|faq-categories|category-faqs|help-faqs|home-faqs|tutorials|category-tutorials|tutorial-categories)).*$');
+    Route::get('/{category_slug}', 'categorywiseProduct')->where('category_slug', '^(?!(checkout|buy-now|proceed-to-payment|verify-payment|varify-payment|payment|remove-coupon|remove-coupon-from-cart|apply-coupon|apply-coupon-to-cart|available-coupons|add-to-cart|get-cart|update-cart|clear-cart|cart-count|all-addresses|add-address|update-address|delete-address|location-details|location_details|locationDetails|location|distributor-enquiry|become-distributor|distributor-enquiries|faq-categories|category-faqs|help-faqs|home-faqs|tutorials|category-tutorials|tutorial-categories)).*$');
     Route::get('/{category_slug}/{subcategory_slug}', 'subcategorywiseProduct')->where('category_slug', '^(?!(checkout|buy-now)).*$');
 });

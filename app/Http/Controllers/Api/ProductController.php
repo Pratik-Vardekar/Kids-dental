@@ -168,8 +168,7 @@ class ProductController extends Controller
                 \Log::info('Home API - Wishlist IDs: ' . json_encode($wishlistProductIds));
                 \Log::info('Home API - Is product 252 in wishlist? ' . (in_array(252, $wishlistProductIds) ? 'YES' : 'NO'));
             } else {
-                // Guest user logic
-                $sessionId = $request->header('session-id');
+                $sessionId = $this->getSessionId($request);
                 if ($sessionId) {
                     $cartProductIds = Cart::where('session_id', $sessionId)
                         ->pluck('product_id')
@@ -436,7 +435,7 @@ class ProductController extends Controller
                     ->pluck('product_id')
                     ->toArray();
             } else {
-                $sessionId = $request->header('session-id');
+                $sessionId = $this->getSessionId($request);
 
                 if ($sessionId) {
                     $cartProductIds = Cart::where('session_id', $sessionId)
@@ -1337,7 +1336,7 @@ class ProductController extends Controller
                 ->map(fn($id) => (int) $id)
                 ->toArray();
         } else {
-            $sessionId = $request->header('session-id');
+            $sessionId = $this->getSessionId($request);
 
             if ($sessionId) {
                 $cartProductIds = Cart::where('session_id', $sessionId)
@@ -2876,11 +2875,11 @@ class ProductController extends Controller
         // 🔐 Check login user
         $user = $this->resolveOptionalApiUser($request);
 
-        // 🟢 Guest session support
+        // Session tracking
         $sessionId = $this->resolveOptionalSessionId($request, $user);
 
         if (!$user && !$sessionId) {
-            $sessionId = uniqid('guest_');
+            $sessionId = uniqid('session_');
         }
 
         if ($user && $sessionId) {
@@ -2994,7 +2993,7 @@ class ProductController extends Controller
                 'in_stock' => $availableStock > 0
             ],
             'session_id' => $sessionId
-        ])->cookie('guest_session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
+        ])->cookie('session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
     }
 
     public function getCart(Request $request)
@@ -3397,7 +3396,7 @@ class ProductController extends Controller
             if ($couponCode && $subtotal > 0) {
                 $coupon = Coupon::where('code', $couponCode)->where('status', 1)->first();
                 if ($coupon) {
-                    $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal);
+                    $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal, $user?->id);
                     if ($couponData) {
                         $discountAmount = (float) ($couponData['discount_amount'] ?? 0);
 
@@ -3444,7 +3443,7 @@ class ProductController extends Controller
                     'shipping_charge' => round($shippingCharge, 2),
                     'grand_total' => round($grandTotal, 2),
                 ]
-            ])->cookie('guest_session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
+            ])->cookie('session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
         } catch (\Exception $e) {
             return response()->json([
                 'status' => false,
@@ -3995,21 +3994,88 @@ class ProductController extends Controller
     //     ]);
     // }
 
+    // public function getWishlist(Request $request)
+    // {
+    //     $validator = Validator::make($request->all(), [
+    //         'user_id' => 'required|exists:users,id',
+    //     ]);
+
+    //     if ($validator->fails()) {
+    //         return response()->json([
+    //             'status' => false,
+    //             'message' => $validator->errors()->first(),
+    //         ], 422);
+    //     }
+
+    //     $wishlist = Wishlist::with(['product', 'user', 'variant'])
+    //         ->where('user_id', $request->user_id)
+    //         ->latest()
+    //         ->get();
+
+    //     $data = [];
+
+    //     foreach ($wishlist as $item) {
+    //         if (!$item->product) {
+    //             continue;
+    //         }
+
+    //         $price = $item->variant
+    //             ? ($item->variant->price ?? 0)
+    //             : ($item->product->selling_price ?? $item->product->price ?? 0);
+
+    //         $product = $item->product->toArray();
+
+    //         // Thumbnail full URL
+    //         $product['thumbnail'] = $item->product->thumbnail
+    //             ? url('backend/assets/images/product/' . $item->product->thumbnail)
+    //             : null;
+
+    //         // Gallery full URL
+    //         $product['gallery'] = collect($item->product->gallery)->map(function ($img) {
+    //             return url('backend/assets/images/product/' . $img);
+    //         })->toArray();
+
+    //         // Gallery order full URL
+    //         $product['gallery_order'] = collect($item->product->gallery_order)->map(function ($img) {
+    //             return url('backend/assets/images/product/' . $img);
+    //         })->toArray();
+
+    //         $data[] = [
+    //             'id' => $item->id,
+    //             'user_id' => $item->user_id,
+    //             'product_id' => $item->product_id,
+    //             'variant_id' => $item->variant_id,
+    //             'price' => $price,
+    //             'variant' => $item->variant ? [
+    //                 'id' => $item->variant->id,
+    //                 'name' => $item->variant->name ?? null,
+    //                 'price' => $item->variant->price ?? 0,
+    //             ] : null,
+    //             'product' => $product,
+    //         ];
+    //     }
+
+    //     return response()->json([
+    //         'status' => true,
+    //         'message' => 'Wishlist fetched successfully',
+    //         'count' => count($data),
+    //         'data' => $data
+    //     ]);
+    // }
+
     public function getWishlist(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'user_id' => 'required|exists:users,id',
-        ]);
+        $user = $request->user();
 
-        if ($validator->fails()) {
+        if (!$user) {
             return response()->json([
                 'status' => false,
-                'message' => $validator->errors()->first(),
-            ], 422);
+                'message' => 'Unauthenticated',
+            ], 401);
         }
 
         $wishlist = Wishlist::with(['product', 'user', 'variant'])
-            ->where('user_id', $request->user_id)
+            ->where('user_id', $user->id)
             ->latest()
             ->get();
 
@@ -4026,17 +4092,14 @@ class ProductController extends Controller
 
             $product = $item->product->toArray();
 
-            // Thumbnail full URL
             $product['thumbnail'] = $item->product->thumbnail
                 ? url('backend/assets/images/product/' . $item->product->thumbnail)
                 : null;
 
-            // Gallery full URL
             $product['gallery'] = collect($item->product->gallery)->map(function ($img) {
                 return url('backend/assets/images/product/' . $img);
             })->toArray();
 
-            // Gallery order full URL
             $product['gallery_order'] = collect($item->product->gallery_order)->map(function ($img) {
                 return url('backend/assets/images/product/' . $img);
             })->toArray();
@@ -4160,7 +4223,7 @@ class ProductController extends Controller
             ]);
 
             $user = auth()->user();
-            $sessionId = $request->header('session-id');
+            $sessionId = $this->getSessionId($request);
 
             // ===========================================
             // BUY NOW CHECKOUT (if buy_now_id is present)
@@ -4221,7 +4284,7 @@ class ProductController extends Controller
                         ->first();
 
                     if ($coupon) {
-                        $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal);
+                        $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal, $user?->id);
                         if ($couponData) {
                             $discountAmount = (float) ($couponData['discount_amount'] ?? 0);
                             $coupon->increment('used_count');
@@ -4346,7 +4409,7 @@ class ProductController extends Controller
                     ->first();
 
                 if ($coupon) {
-                    $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal);
+                    $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal, $user?->id);
                     if ($couponData) {
                         $discountAmount = (float) ($couponData['discount_amount'] ?? 0);
                         $couponCode = $coupon->code;
@@ -4622,17 +4685,9 @@ class ProductController extends Controller
             ], 422);
         }
 
-        $user = auth('sanctum')->user() ?? auth()->user();
-        if (!$user && $request->has('user_id') && !empty($request->user_id)) {
-            $user = \App\Models\User::find($request->user_id);
-        }
+        $user = $this->resolveOptionalApiUser($request);
 
-        $sessionId = $request->header('session-id')
-            ?: $request->header('Session-Id')
-            ?: $request->header('session_id')
-            ?: $request->input('session_id')
-            ?: $request->input('sessionId')
-            ?: $request->input('session-id');
+        $sessionId = $this->getSessionId($request);
 
         $couponCodeInput = trim((string) $request->coupon_code);
         $coupon = Coupon::where('code', $couponCodeInput)->first();
@@ -4731,10 +4786,10 @@ class ProductController extends Controller
             ], 422);
         }
 
-        if (!empty($coupon->usage_limit) && $coupon->used_count >= $coupon->usage_limit) {
+        if ($coupon->hasReachedUserLimit($user?->id)) {
             return response()->json([
                 'status' => false,
-                'message' => 'Coupon usage limit exceeded',
+                'message' => "You have already used this coupon {$coupon->usage_limit} times.",
             ], 422);
         }
 
@@ -4800,8 +4855,9 @@ class ProductController extends Controller
         ]);
     }
 
-    public function availableCoupons()
+    public function availableCoupons(Request $request)
     {
+        $user = $this->resolveOptionalApiUser($request);
         $today = now()->toDateString();
 
         $coupons = Coupon::where('status', 1)
@@ -4814,7 +4870,14 @@ class ProductController extends Controller
                     ->orWhereDate('end_date', '>=', $today);
             })
             ->get()
-            ->map(fn($coupon) => $this->formatCouponForApi($coupon));
+            ->filter(fn($coupon) => !$coupon->hasReachedUserLimit($user?->id))
+            ->values()
+            ->map(function ($coupon) use ($user) {
+                return $this->formatCouponForApi($coupon, [
+                    'used_by_user' => $coupon->getUserUsedCount($user?->id),
+                    'remaining_uses' => $coupon->getRemainingUsesForUser($user?->id),
+                ]);
+            });
 
         return response()->json([
             'status' => true,
@@ -4836,16 +4899,8 @@ class ProductController extends Controller
             ], 422);
         }
 
-        $user = auth('sanctum')->user() ?? auth()->user();
-        if (!$user && $request->has('user_id') && !empty($request->user_id)) {
-            $user = \App\Models\User::find($request->user_id);
-        }
-        $sessionId = $request->header('session-id')
-            ?: $request->header('Session-Id')
-            ?: $request->header('session_id')
-            ?: $request->input('session_id')
-            ?: $request->input('sessionId')
-            ?: $request->input('session-id');
+        $user = $this->resolveOptionalApiUser($request);
+        $sessionId = $this->getSessionId($request);
 
         $source = $request->input('source');
 
@@ -5249,6 +5304,11 @@ class ProductController extends Controller
         ]);
     }
 
+    public function editReview(Request $request)
+    {
+        return $this->updateReview($request);
+    }
+
     public function updateReview(Request $request)
     {
         $user = auth()->user();
@@ -5562,135 +5622,25 @@ class ProductController extends Controller
 
     private function resolveOptionalApiUser(Request $request)
     {
-        $user = auth('sanctum')->user();
-
-        if (!$user) {
-            $rawToken = $request->bearerToken();
-
-            if (!$rawToken) {
-                $authHeader = $request->header('Authorization')
-                    ?: $request->header('authorization')
-                    ?: ($request->server('HTTP_AUTHORIZATION')
-                        ?: ($request->server('REDIRECT_HTTP_AUTHORIZATION')
-                            ?: (function_exists('apache_request_headers') ? (apache_request_headers()['Authorization'] ?? apache_request_headers()['authorization'] ?? null) : null)));
-
-                if ($authHeader) {
-                    $rawToken = $authHeader;
-                }
-            }
-
-            if (!$rawToken) {
-                $rawToken = $request->header('token')
-                    ?: $request->header('Token')
-                    ?: $request->header('auth_token')
-                    ?: $request->header('auth-token')
-                    ?: $request->header('x-auth-token')
-                    ?: $request->header('x-token')
-                    ?: $request->input('token')
-                    ?: $request->input('auth_token')
-                    ?: $request->input('access_token')
-                    ?: $request->query('token')
-                    ?: $request->query('auth_token')
-                    ?: $request->cookie('token')
-                    ?: $request->cookie('auth_token');
-            }
-
-            if ($rawToken) {
-                $rawToken = trim($rawToken);
-                if (preg_match('/^Bearer\s+(.*)$/i', $rawToken, $matches)) {
-                    $rawToken = trim($matches[1]);
-                }
-                $rawToken = trim($rawToken, "\"' ");
-
-                $accessToken = PersonalAccessToken::findToken($rawToken);
-                if ($accessToken) {
-                    $user = $accessToken->tokenable;
-                }
-            }
-        }
-
-        if (!$user) {
-            $uid = $request->input('user_id')
-                ?? $request->input('userId')
-                ?? $request->header('user-id')
-                ?? $request->header('user_id')
-                ?? $request->header('userId')
-                ?? $request->header('x-user-id')
-                ?? $request->cookie('user_id')
-                ?? $request->cookie('userId')
-                ?? $request->input('user.id')
-                ?? $request->input('userData.id');
-
-            if (!empty($uid) && is_numeric($uid)) {
-                $user = \App\Models\User::find($uid);
-            }
-        }
-
-        // If session_id was formatted like 'user_5', extract user ID 5
-        if (!$user) {
-            $sid = $request->header('session-id')
-                ?: $request->header('session_id')
-                ?: $request->input('session_id')
-                ?: $request->query('session_id')
-                ?: $request->cookie('session_id');
-
-            if ($sid && str_starts_with($sid, 'user_')) {
-                $extractedId = substr($sid, 5);
-                if (is_numeric($extractedId)) {
-                    $user = \App\Models\User::find($extractedId);
-                }
-            }
-        }
-
-        if (!$user) {
-            $user = auth()->user();
-        }
-
-        return $user;
+        return $this->resolveApiUser($request);
     }
 
     private function resolveOptionalSessionId(Request $request, $user = null): ?string
     {
-        $candidates = [
-            $request->header('session-id'),
-            $request->header('Session-Id'),
-            $request->header('session_id'),
-            $request->header('Session_Id'),
-            $request->header('sessionId'),
-            $request->header('guest-id'),
-            $request->header('guest_id'),
-            $request->header('guestId'),
-            $request->header('device-id'),
-            $request->header('device_id'),
-            $request->header('deviceId'),
-            $request->input('session_id'),
-            $request->input('sessionId'),
-            $request->input('session-id'),
-            $request->input('guest_id'),
-            $request->input('guestId'),
-            $request->query('session_id'),
-            $request->cookie('guest_session_id'),
-            $request->cookie('session_id'),
-            $request->cookie('sessionId'),
-            $user ? 'user_' . $user->id : null,
-        ];
+        $sessionId = $this->getSessionId($request);
 
-        $sessionId = null;
-        foreach ($candidates as $cand) {
-            if (!empty($cand) && is_string($cand)) {
-                $sessionId = trim($cand);
-                break;
-            }
+        if ($sessionId) {
+            return $sessionId;
         }
 
-        if (!$sessionId && !$user) {
-            // Consistent fallback fingerprint for guests across requests from the same device/browser
-            $ip = $request->ip() ?: '127.0.0.1';
-            $ua = $request->header('User-Agent') ?: 'guest';
-            $sessionId = 'guest_' . substr(md5($ip . '|' . $ua), 0, 16);
+        if ($user) {
+            return 'user_' . $user->id;
         }
 
-        return $sessionId;
+        $ip = $request->ip() ?: '127.0.0.1';
+        $ua = $request->header('User-Agent') ?: 'default';
+
+        return 'session_' . substr(md5($ip . '|' . $ua), 0, 16);
     }
 
     private function getUserReviewReactions($user, array $reviewIds): array
@@ -5853,7 +5803,7 @@ class ProductController extends Controller
         $sessionId = $this->resolveOptionalSessionId($request, $user);
 
         if (!$sessionId) {
-            $sessionId = $user ? 'user_' . $user->id : uniqid('guest_');
+            $sessionId = $user ? 'user_' . $user->id : uniqid('session_');
         }
 
         // Claim any existing guest buy now records for this user
@@ -5969,13 +5919,9 @@ class ProductController extends Controller
         if ($buyNow->coupon_code) {
             $coupon = Coupon::where('code', $buyNow->coupon_code)->where('status', 1)->first();
             if ($coupon) {
-                if ($coupon->type === 'percent') {
-                    $discountAmount = ($subtotal * $coupon->value) / 100;
-                    if (!empty($coupon->maximum_discount)) {
-                        $discountAmount = min($discountAmount, $coupon->maximum_discount);
-                    }
-                } elseif ($coupon->type === 'fixed') {
-                    $discountAmount = $coupon->value;
+                $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal, $user?->id);
+                if ($couponData) {
+                    $discountAmount = (float) ($couponData['discount_amount'] ?? 0);
                 }
             }
         }
@@ -6037,7 +5983,7 @@ class ProductController extends Controller
                 'subtotal' => $subtotal,
                 'available_stock' => $availableStock
             ]
-        ])->cookie('guest_session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
+        ])->cookie('session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
     }
 
     /**
@@ -6265,7 +6211,7 @@ class ProductController extends Controller
                         'shipping_charge' => 0.0,
                         'grand_total' => 0.0,
                     ],
-                ])->cookie('guest_session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
+                ])->cookie('session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
             }
 
             /*
@@ -6592,7 +6538,7 @@ class ProductController extends Controller
             if ($couponCode && $subtotal > 0) {
                 $coupon = Coupon::where('code', $couponCode)->where('status', 1)->first();
                 if ($coupon) {
-                    $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal);
+                    $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal, $user?->id);
                     if ($couponData) {
                         $discountAmount = (float) ($couponData['discount_amount'] ?? 0);
 
@@ -6639,7 +6585,7 @@ class ProductController extends Controller
                     'shipping_charge' => round($shippingCharge, 2),
                     'grand_total' => round($grandTotal, 2),
                 ],
-            ])->cookie('guest_session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
+            ])->cookie('session_id', $sessionId, 60 * 24 * 30, '/', null, false, false);
         } catch (\Exception $e) {
             return response()->json([
                 'status' => false,
@@ -6647,8 +6593,6 @@ class ProductController extends Controller
             ], 500);
         }
     }
-
-
 
     /**
      * Update buy now quantity
@@ -6704,7 +6648,6 @@ class ProductController extends Controller
         $isCartMode = ($activeFlow === 'cart') || ($cartViewedAt > 0 && $cartViewedAt >= $buyNowClickedAt);
 
         $buyNow = null;
-
         if ($isCartMode) {
             // Priority to Cart table when checking out from Cart
             if ($buyNowId) {
@@ -6937,12 +6880,7 @@ class ProductController extends Controller
             $user = \App\Models\User::find($request->user_id);
         }
 
-        $sessionId = $request->header('session-id')
-            ?: $request->header('Session-Id')
-            ?: $request->header('session_id')
-            ?: $request->input('session_id')
-            ?: $request->input('sessionId')
-            ?: $request->input('session-id');
+        $sessionId = $this->getSessionId($request);
 
         $itemBuyNowId = $request->input('buy_now_id') ?: $request->input('cart_id') ?: $request->input('id');
 
@@ -7147,7 +7085,7 @@ class ProductController extends Controller
                     ->first();
 
                 if ($coupon) {
-                    $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal);
+                    $couponData = $this->validateAndCalculateCoupon($coupon, (float) $subtotal, $user?->id);
                     if ($couponData) {
                         $discountAmount = (float) ($couponData['discount_amount'] ?? 0);
                         $couponCode = $coupon->code;
@@ -7392,7 +7330,7 @@ class ProductController extends Controller
     /**
      * Validate and calculate coupon discount for cart or buy-now subtotal
      */
-    private function validateAndCalculateCoupon(Coupon $coupon, float $subtotal): ?array
+    private function validateAndCalculateCoupon(Coupon $coupon, float $subtotal, ?int $userId = null): ?array
     {
         if ((int) $coupon->status !== 1) {
             return null;
@@ -7410,7 +7348,7 @@ class ProductController extends Controller
             return null;
         }
 
-        if (!empty($coupon->usage_limit) && $coupon->used_count >= $coupon->usage_limit) {
+        if ($coupon->hasReachedUserLimit($userId)) {
             return null;
         }
 
@@ -7480,6 +7418,7 @@ class ProductController extends Controller
             'value' => $coupon->value,
             'minimum_amount' => $coupon->minimum_amount,
             'maximum_discount' => $coupon->maximum_discount,
+            'usage_limit' => $coupon->usage_limit ? (int) $coupon->usage_limit : null,
             'start_date' => $coupon->start_date ? $coupon->start_date->format('Y-m-d') : null,
             'end_date' => $coupon->end_date ? $coupon->end_date->format('Y-m-d') : null,
             'applicability' => [
@@ -7590,5 +7529,4 @@ class ProductController extends Controller
             ], 500);
         }
     }
-    
 }

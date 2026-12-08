@@ -441,13 +441,16 @@ MOBILE
                                 <div class="form-group">
 
                                     <label class="form-label">
-                                        <span>Usage Limit</span>
+                                        <span>Usage Limit (Per User)</span>
+                                        <small>Max times per user</small>
                                     </label>
 
                                     <input type="number"
                                            name="usage_limit"
+                                           min="1"
                                            class="form-control"
-                                           value="{{ $coupon->usage_limit }}">
+                                           value="{{ $coupon->usage_limit }}"
+                                           placeholder="Unlimited">
 
                                 </div>
 

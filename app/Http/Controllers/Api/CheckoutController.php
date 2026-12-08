@@ -98,28 +98,26 @@ class CheckoutController extends Controller
             $couponDiscountAmount = 0;
 
             if ($couponCode) {
-                $coupon = DB::table('coupons')
-                    ->where('code', $couponCode)
+                $coupon = \App\Models\Coupon::where('code', $couponCode)
                     ->where('status', 1)
                     ->first();
 
-                if ($coupon) {
-
+                if ($coupon && !$coupon->hasReachedUserLimit($user?->id)) {
                     $today = date('Y-m-d');
 
                     if (
-                        $coupon->start_date <= $today &&
-                        $coupon->end_date >= $today &&
-                        $subtotal >= $coupon->minimum_amount
+                        (!$coupon->start_date || $coupon->start_date->toDateString() <= $today) &&
+                        (!$coupon->end_date || $coupon->end_date->toDateString() >= $today) &&
+                        $subtotal >= (float) $coupon->minimum_amount
                     ) {
 
                         if ($coupon->type === 'fixed') {
                             $couponDiscountAmount = (float) $coupon->value;
                         } else {
-                            $couponDiscountAmount = ($subtotal * $coupon->value) / 100;
+                            $couponDiscountAmount = ($subtotal * (float) $coupon->value) / 100;
 
                             if ($coupon->maximum_discount) {
-                                $couponDiscountAmount = min($couponDiscountAmount, $coupon->maximum_discount);
+                                $couponDiscountAmount = min($couponDiscountAmount, (float) $coupon->maximum_discount);
                             }
                         }
 

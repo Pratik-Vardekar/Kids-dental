@@ -21,90 +21,7 @@ class AddressController extends Controller
      */
     private function resolveUser(Request $request)
     {
-        $user = auth('sanctum')->user();
-
-        if (!$user) {
-            $rawToken = $request->bearerToken();
-
-            if (!$rawToken) {
-                $authHeader = $request->header('Authorization')
-                    ?: $request->header('authorization')
-                    ?: ($request->server('HTTP_AUTHORIZATION')
-                        ?: ($request->server('REDIRECT_HTTP_AUTHORIZATION')
-                            ?: (function_exists('apache_request_headers') ? (apache_request_headers()['Authorization'] ?? apache_request_headers()['authorization'] ?? null) : null)));
-
-                if ($authHeader) {
-                    $rawToken = $authHeader;
-                }
-            }
-
-            if (!$rawToken) {
-                $rawToken = $request->header('token')
-                    ?: $request->header('Token')
-                    ?: $request->header('auth_token')
-                    ?: $request->header('auth-token')
-                    ?: $request->header('x-auth-token')
-                    ?: $request->header('x-token')
-                    ?: $request->input('token')
-                    ?: $request->input('auth_token')
-                    ?: $request->input('access_token')
-                    ?: $request->query('token')
-                    ?: $request->query('auth_token')
-                    ?: $request->cookie('token')
-                    ?: $request->cookie('auth_token');
-            }
-
-            if ($rawToken) {
-                $rawToken = trim($rawToken);
-                if (preg_match('/^Bearer\s+(.*)$/i', $rawToken, $matches)) {
-                    $rawToken = trim($matches[1]);
-                }
-                $rawToken = trim($rawToken, "\"' ");
-
-                $accessToken = PersonalAccessToken::findToken($rawToken);
-                if ($accessToken) {
-                    $user = $accessToken->tokenable;
-                }
-            }
-        }
-
-        if (!$user) {
-            $uid = $request->input('user_id')
-                ?? $request->input('userId')
-                ?? $request->header('user-id')
-                ?? $request->header('user_id')
-                ?? $request->header('userId')
-                ?? $request->header('x-user-id')
-                ?? $request->cookie('user_id')
-                ?? $request->cookie('userId')
-                ?? $request->input('user.id')
-                ?? $request->input('userData.id');
-
-            if (!empty($uid) && is_numeric($uid)) {
-                $user = User::find($uid);
-            }
-        }
-
-        if (!$user) {
-            $sid = $request->header('session-id')
-                ?: $request->header('session_id')
-                ?: $request->input('session_id')
-                ?: $request->query('session_id')
-                ?: $request->cookie('session_id');
-
-            if ($sid && str_starts_with($sid, 'user_')) {
-                $extractedId = substr($sid, 5);
-                if (is_numeric($extractedId)) {
-                    $user = User::find($extractedId);
-                }
-            }
-        }
-
-        if (!$user) {
-            $user = auth()->user();
-        }
-
-        return $user;
+        return $this->resolveApiUser($request);
     }
 
     /**
@@ -157,34 +74,6 @@ class AddressController extends Controller
                 'cities_by_state'     => $citiesByState,
                 'data'                => []
             ], 200);
-        }
-
-        $candidates = [
-            $request->header('session-id'),
-            $request->header('Session-Id'),
-            $request->header('session_id'),
-            $request->header('Session_Id'),
-            $request->header('sessionId'),
-            $request->header('guest-id'),
-            $request->header('guest_id'),
-            $request->header('device-id'),
-            $request->header('device_id'),
-            $request->input('session_id'),
-            $request->input('sessionId'),
-            $request->input('session-id'),
-            $request->input('guest_id'),
-            $request->query('session_id'),
-            $request->cookie('guest_session_id'),
-            $request->cookie('session_id'),
-            'user_' . $userId,
-        ];
-
-        $sessionId = null;
-        foreach ($candidates as $cand) {
-            if (!empty($cand) && is_string($cand)) {
-                $sessionId = trim($cand);
-                break;
-            }
         }
 
         // Check which address is currently linked to Buy Now or Cart
@@ -283,12 +172,7 @@ class AddressController extends Controller
             ], 401);
         }
 
-        $sessionId = $request->header('session-id')
-            ?: $request->header('Session-Id')
-            ?: $request->header('session_id')
-            ?: $request->input('session_id')
-            ?: $request->input('sessionId')
-            ?: $request->input('session-id');
+        $sessionId = $this->getSessionId($request);
 
         // Build composite street/address string
         $street = $request->address;
@@ -385,12 +269,7 @@ class AddressController extends Controller
         $user = $this->resolveUser($request);
         $userId = $user?->id;
 
-        $sessionId = $request->header('session-id')
-            ?: $request->header('Session-Id')
-            ?: $request->header('session_id')
-            ?: $request->input('session_id')
-            ?: $request->input('sessionId')
-            ?: $request->input('session-id');
+        $sessionId = $this->getSessionId($request);
 
         $address = Address::where('id', $addressId)
             ->when($userId, fn($q) => $q->where('user_id', $userId))

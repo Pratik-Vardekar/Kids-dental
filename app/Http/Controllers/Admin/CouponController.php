@@ -69,13 +69,14 @@ class CouponController extends Controller
         'value'             => 'required|numeric',
         'minimum_amount'    => 'nullable|numeric',
         'maximum_discount'  => 'nullable|numeric',
-        'usage_limit'       => 'nullable|numeric',
+        'usage_limit'       => 'nullable|integer|min:1',
         'start_date'        => 'required',
         'end_date'          => 'required',
         'status'            => 'required',
     ]);
 
     $maximumDiscount = ($request->type === 'percent') ? $request->maximum_discount : null;
+    $usageLimit = ($request->filled('usage_limit') && (int) $request->usage_limit > 0) ? (int) $request->usage_limit : null;
 
     $coupon = Coupon::create([
         'code'                 => strtoupper($request->code),
@@ -83,7 +84,7 @@ class CouponController extends Controller
         'value'                => $request->value,
         'minimum_amount'       => $request->minimum_amount,
         'maximum_discount'     => $maximumDiscount,
-        'usage_limit'          => $request->usage_limit,
+        'usage_limit'          => $usageLimit,
     'used_count'           => 0,
     'start_date'           => $request->start_date,
     'end_date'             => $request->end_date,
@@ -119,13 +120,14 @@ class CouponController extends Controller
             'value'          => 'required|numeric',
             'minimum_amount' => 'nullable|numeric',
             'maximum_discount' => 'nullable|numeric',
-            'usage_limit'    => 'nullable|numeric',
+            'usage_limit'    => 'nullable|integer|min:1',
             'start_date'     => 'required',
             'end_date'       => 'required',
             'status'         => 'required',
         ]);
 
         $maximumDiscount = ($request->type === 'percent') ? $request->maximum_discount : null;
+        $usageLimit = ($request->filled('usage_limit') && (int) $request->usage_limit > 0) ? (int) $request->usage_limit : null;
 
         $coupon->update([
             'code'                 => strtoupper($request->code),
@@ -133,7 +135,7 @@ class CouponController extends Controller
             'value'                => $request->value,
             'minimum_amount'       => $request->minimum_amount,
             'maximum_discount'     => $maximumDiscount,
-            'usage_limit'          => $request->usage_limit,
+            'usage_limit'          => $usageLimit,
     'start_date'           => $request->start_date,
     'end_date'             => $request->end_date,
     'status'               => $request->status,
@@ -223,8 +225,8 @@ public function export(Request $request)
             'Value',
             'Minimum Amount',
             'Maximum Discount',
-            'Usage Limit',
-            'Used Count',
+            'Usage Limit (Per User)',
+            'Total Used Count',
             'Start Date',
             'End Date',
             'Status',
@@ -240,7 +242,7 @@ public function export(Request $request)
                 $coupon->type == 'percent' ? $coupon->value . '%' : '₹' . $coupon->value,
                 $coupon->minimum_amount ? '₹' . $coupon->minimum_amount : 'No minimum',
                 $coupon->maximum_discount ? '₹' . $coupon->maximum_discount : 'N/A',
-                $coupon->usage_limit ?? 'Unlimited',
+                $coupon->usage_limit ? $coupon->usage_limit . ' per user' : 'Unlimited',
                 $coupon->used_count,
                 $coupon->start_date ? date('d-m-Y', strtotime($coupon->start_date)) : '-',
                 $coupon->end_date ? date('d-m-Y', strtotime($coupon->end_date)) : '-',

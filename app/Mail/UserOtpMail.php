@@ -15,13 +15,18 @@ class UserOtpMail extends Mailable
 
     public function __construct(
         public User $user,
-        public string|int $otp
+        public string|int $otp,
+        public string $purpose = 'register'
     ) {}
 
     public function envelope(): Envelope
     {
+        $subject = $this->purpose === 'login'
+            ? 'Your Login OTP - Kids-e-dental'
+            : 'Your Verification Code - Kids-e-dental';
+
         return new Envelope(
-            subject: 'Your Verification Code - Kids-e-dental',
+            subject: $subject,
         );
     }
 

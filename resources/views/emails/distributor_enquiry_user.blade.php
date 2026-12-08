@@ -1,127 +1,86 @@
-<!DOCTYPE html>
-<html lang="en">
+@extends('emails.layouts.base')
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Thank You for Your Distributor Enquiry — Kids-e-Dental</title>
-</head>
+@section('title', 'Thank You for Your Distributor Enquiry — Kids-e-Dental')
+@section('badge', 'RECEIVED')
+@section('badge_bg', '#DCFCE7')
+@section('badge_color', '#166534')
 
-<body
-    style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;-webkit-font-smoothing:antialiased;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:40px 12px;">
+@section('content')
+    <!-- Greeting -->
+    <div style="text-align:center;">
+        <h1 style="margin:0;font-size:28px;font-weight:800;color:#0F1E36;line-height:1.25;">
+            Hi, <span style="color:#1E9CE6;">{{ explode(' ', trim($enquiry->contact_person))[0] }}</span>!
+        </h1>
+        <p style="margin:10px 0 0;font-size:15px;line-height:1.6;color:#334155;">
+            Thank you for your interest in becoming an official distributor for <strong>Kids-e-Dental</strong>. We have received your application on behalf of <strong>{{ $enquiry->company_name }}</strong> and our partnership team will review it shortly.
+        </p>
+    </div>
+
+    <!-- Soft Divider -->
+    <div style="width:72%;height:2px;margin:20px auto 26px;background-color:#BCE0F9;background-image:linear-gradient(90deg,rgba(188,224,249,0) 0%,#6BBDF2 50%,rgba(188,224,249,0) 100%);"></div>
+
+    <!-- Submission Summary Card -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+        style="background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px rgba(15,23,42,0.04);margin-bottom:24px;">
         <tr>
-            <td align="center">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-                    style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 6px -1px rgba(0,0,0,0.05),0 2px 4px -2px rgba(0,0,0,0.05);border:1px solid #e2e8f0;">
-
-                    <!-- Top Brand Header -->
+            <td style="background-color:#EAF3FC;padding:14px 20px;border-bottom:1px solid #DCEAF7;font-size:17px;font-weight:700;color:#0F1E36;">
+                Your Submission Summary
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:10px 20px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#475569;">
                     <tr>
-                        <td style="background:#ffffff;padding:24px 32px;border-bottom:1px solid #e2e8f0;">
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                                <tr>
-                                    <td align="left" style="vertical-align:middle;">
-                                        <a href="{{ url('/') }}" target="_blank"
-                                            style="text-decoration:none;display:inline-block;">
-                                            <img src="{{ asset('backend/assets/images/KidseDental_Logo.png') }}"
-                                                alt="Kids-e-Dental"
-                                                style="height:36px;max-height:36px;width:auto;display:block;border:0;">
-                                        </a>
-                                    </td>
-                                    <td align="right" style="vertical-align:middle;">
-                                        <span
-                                            style="display:inline-block;background:#ecfdf5;color:#059669;font-size:11px;font-weight:700;letter-spacing:1px;padding:6px 14px;border-radius:20px;text-transform:uppercase;border:1px solid #a7f3d0;">
-                                            Received
-                                        </span>
-                                    </td>
-                                </tr>
-                            </table>
+                        <td style="padding:9px 0;width:40%;color:#64748B;border-bottom:1px solid #F1F5F9;">Company Name</td>
+                        <td style="padding:9px 0;text-align:right;font-weight:700;color:#111827;border-bottom:1px solid #F1F5F9;">
+                            {{ $enquiry->company_name }}
                         </td>
                     </tr>
-
-                    <!-- Main Content Body -->
                     <tr>
-                        <td style="padding:36px 32px 28px;">
-
-                            <!-- Greeting & Intro -->
-                            <div style="margin-bottom:28px;">
-                                <h1
-                                    style="margin:0 0 8px;font-size:22px;font-weight:700;color:#0f172a;line-height:1.3;">
-                                    Hi {{ explode(' ', trim($enquiry->contact_person))[0] }},
-                                </h1>
-                                <p style="margin:0;font-size:15px;line-height:1.6;color:#64748b;">
-                                    Thank you for your interest in becoming an official distributor for <strong>Kids-e-Dental</strong>. We have received your application on behalf of <strong>{{ $enquiry->company_name }}</strong> and our partnership team will review it shortly.
-                                </p>
-                            </div>
-
-                            <!-- Application Summary -->
-                            <div
-                                style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:20px;margin-bottom:24px;">
-                                <h2
-                                    style="margin:0 0 14px;font-size:14px;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:0.5px;">
-                                    Your Submission Summary
-                                </h2>
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-                                    style="font-size:14px;">
-                                    <tr>
-                                        <td style="padding:6px 0;width:40%;color:#64748b;">Company Name</td>
-                                        <td style="padding:6px 0;font-weight:600;color:#0f172a;">{{ $enquiry->company_name }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td style="padding:6px 0;color:#64748b;">Contact Person</td>
-                                        <td style="padding:6px 0;font-weight:600;color:#0f172a;">{{ $enquiry->contact_person }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td style="padding:6px 0;color:#64748b;">Email</td>
-                                        <td style="padding:6px 0;font-weight:600;color:#0f172a;">{{ $enquiry->email }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td style="padding:6px 0;color:#64748b;">Mobile No.</td>
-                                        <td style="padding:6px 0;font-weight:600;color:#0f172a;">{{ $enquiry->mobile_no }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td style="padding:6px 0;color:#64748b;">Country / City</td>
-                                        <td style="padding:6px 0;font-weight:600;color:#0f172a;">{{ $enquiry->country_city }}</td>
-                                    </tr>
-                                </table>
-                            </div>
-
-                            <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#64748b;">
-                                If you need immediate assistance or have questions, feel free to reach out to us directly.
-                            </p>
-
-                            <!-- Button -->
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                                <tr>
-                                    <td align="center">
-                                        <a href="{{ url('/') }}"
-                                            style="background:#2563eb;color:#ffffff;padding:12px 28px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block;font-size:14px;">
-                                            Visit Our Website
-                                        </a>
-                                    </td>
-                                </tr>
-                            </table>
-
+                        <td style="padding:9px 0;color:#64748B;border-bottom:1px solid #F1F5F9;">Contact Person</td>
+                        <td style="padding:9px 0;text-align:right;font-weight:700;color:#111827;border-bottom:1px solid #F1F5F9;">
+                            {{ $enquiry->contact_person }}
                         </td>
                     </tr>
-
-                    <!-- Footer -->
                     <tr>
-                        <td
-                            style="background:#f8fafc;padding:24px 32px;border-top:1px solid #e2e8f0;text-align:center;">
-                            <p style="margin:0 0 6px;font-size:13px;color:#64748b;">
-                                <strong>Kids-e-Dental</strong> — Leading Pediatric Dental Solutions
-                            </p>
-                            <p style="margin:0;font-size:12px;color:#94a3b8;">
-                                © {{ date('Y') }} Kids-e-Dental. All rights reserved.
-                            </p>
+                        <td style="padding:9px 0;color:#64748B;border-bottom:1px solid #F1F5F9;">Email</td>
+                        <td style="padding:9px 0;text-align:right;font-weight:700;color:#1D72D8;border-bottom:1px solid #F1F5F9;">
+                            {{ $enquiry->email }}
                         </td>
                     </tr>
-
+                    <tr>
+                        <td style="padding:9px 0;color:#64748B;border-bottom:1px solid #F1F5F9;">Mobile No.</td>
+                        <td style="padding:9px 0;text-align:right;font-weight:700;color:#111827;border-bottom:1px solid #F1F5F9;">
+                            {{ $enquiry->mobile_no }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding:9px 0;color:#64748B;">Country / City</td>
+                        <td style="padding:9px 0;text-align:right;font-weight:700;color:#111827;">
+                            {{ $enquiry->country_city }}
+                        </td>
+                    </tr>
                 </table>
             </td>
         </tr>
     </table>
-</body>
 
-</html>
+    <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#64748B;text-align:center;">
+        If you need immediate assistance or have questions, feel free to reach out to us directly.
+    </p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+            <td align="center">
+                <a href="{{ url('/') }}" target="_blank"
+                    style="background-color:#1E9CE6;color:#FFFFFF;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block;font-size:14px;">
+                    Visit Our Website
+                </a>
+            </td>
+        </tr>
+    </table>
+@endsection
+
+@section('footer_subtext')
+    <strong>Kids-e-Dental</strong> &mdash; Leading Pediatric Dental Solutions
+@endsection
